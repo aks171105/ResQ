@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FloodSense AI — Real-Time Hazard Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+/* ─── Reset & Base ─── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080c14;--bg2:#0d1321;--bg3:#111827;--bg4:#1a2235;--bg5:#1f2d45;
+  --b1:#ffffff0d;--b2:#ffffff18;--b3:#ffffff28;
+  --t1:#e8edf8;--t2:#8fa5c4;--t3:#4d6a8a;--t4:#2d4a6a;
+  --green:#22d67a;--green2:#16a34a;--greenbg:#021a0e;
+  --blue:#4a9eff;--blue2:#2563eb;--bluebg:#020d1f;
+  --amber:#f5a623;--amber2:#d97706;--amberbg:#1a1100;
+  --red:#ff4d6d;--red2:#dc2626;--redbg:#1a0610;
+  --cyan:#22d3ee;--purple:#a78bfa;
+  --font:'Space Grotesk',sans-serif;
+  --mono:'JetBrains Mono',monospace;
+  --r6:6px;--r8:8px;--r12:12px;--r16:16px;
+}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--t1);font-family:var(--font);font-size:14px;line-height:1.5}
+
+/* ─── Layout ─── */
+.shell{display:grid;grid-template-rows:56px 1fr;height:100vh}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:var(--bg2);border-bottom:1px solid var(--b2);z-index:10}
+.main{display:grid;grid-template-columns:260px 1fr 280px;height:calc(100vh - 56px);overflow:hidden}
+.sidebar{background:var(--bg2);border-right:1px solid var(--b1);display:flex;flex-direction:column;overflow-y:auto;padding:14px}
+.center{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.rightbar{background:var(--bg2);border-left:1px solid var(--b1);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+
+/* ─── Topbar ─── */
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,#1d4ed8 0%,#0891b2 100%);display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.logo-name{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.logo-tag{font-size:9px;color:var(--t3);font-family:var(--mono);text-transform:uppercase;letter-spacing:1.5px;margin-top:1px}
+.top-center{display:flex;align-items:center;gap:6px}
+.top-right{display:flex;align-items:center;gap:14px}
+.pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:10px;font-family:var(--mono);font-weight:500;letter-spacing:.5px}
+.pill-live{background:rgba(34,214,122,.12);color:var(--green);border:1px solid rgba(34,214,122,.25)}
+.pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,214,122,.5)}70%{box-shadow:0 0 0 5px rgba(34,214,122,0)}100%{box-shadow:0 0 0 0 rgba(34,214,122,0)}}
+.pill-model{background:rgba(74,158,255,.1);color:var(--blue);border:1px solid rgba(74,158,255,.2)}
+.pill-acc{background:rgba(167,139,250,.1);color:var(--purple);border:1px solid rgba(167,139,250,.2)}
+#clockEl{font-family:var(--mono);font-size:12px;color:var(--t3)}
+
+/* ─── Cards ─── */
+.card{background:var(--bg3);border:1px solid var(--b1);border-radius:var(--r12);padding:12px 14px}
+.card-title{font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between}
+.card-val{font-size:28px;font-weight:700;font-family:var(--mono);line-height:1}
+.card-unit{font-size:12px;color:var(--t3);font-weight:400;margin-left:2px}
+.card-sub{font-size:10px;color:var(--t3);margin-top:5px;font-family:var(--mono)}
+.sensor-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+
+/* ─── Status indicator dot ─── */
+.sdot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.sdot-g{background:var(--green)}
+.sdot-a{background:var(--amber)}
+.sdot-r{background:var(--red)}
+.sdot-b{background:var(--blue)}
+.sdot-d{background:var(--t4)}
+
+/* ─── Alert Banner ─── */
+#alertBanner{border-radius:var(--r12);padding:14px 16px;margin-bottom:0;display:none;border:1px solid transparent;gap:14px}
+#alertBanner.show{display:flex}
+#alertBanner.safe{background:var(--greenbg);border-color:rgba(34,214,122,.3)}
+#alertBanner.flood{background:var(--bluebg);border-color:rgba(74,158,255,.4)}
+#alertBanner.landslide{background:var(--amberbg);border-color:rgba(245,166,35,.4)}
+#alertBanner.both{background:var(--redbg);border-color:rgba(255,77,109,.5);animation:alertFlash 1.2s infinite}
+@keyframes alertFlash{0%,100%{border-color:rgba(255,77,109,.4)}50%{border-color:rgba(255,77,109,.9)}}
+.alert-icon{font-size:28px;flex-shrink:0;margin-top:3px}
+.alert-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:600;letter-spacing:1px;text-transform:uppercase;margin-bottom:5px;font-family:var(--mono)}
+.alert-title{font-size:14px;font-weight:600;margin-bottom:6px}
+.alert-causes{margin-bottom:6px}
+.alert-cause{font-size:11px;color:var(--t2);padding:2px 0;font-family:var(--mono);display:flex;gap:6px;align-items:flex-start}
+.alert-cause::before{content:'›';flex-shrink:0;margin-top:1px}
+.alert-actions-title{font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:1px;font-family:var(--mono);margin-top:8px;margin-bottom:4px}
+.alert-action{font-size:11px;color:var(--t2);padding:2px 0;font-family:var(--mono);display:flex;gap:6px;align-items:flex-start}
+.alert-action::before{content:'→';color:var(--amber);flex-shrink:0;margin-top:1px}
+
+/* ─── Sudden Rise Banner ─── */
+#suddenBanner{display:none;background:rgba(255,77,109,.1);border:1px solid rgba(255,77,109,.4);border-radius:var(--r8);padding:10px 14px;font-family:var(--mono);font-size:11px;color:#fca5a5;align-items:center;gap:8px}
+#suddenBanner.show{display:flex}
+
+/* ─── Risk Meters ─── */
+.risk-section{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.risk-card{background:var(--bg3);border:1px solid var(--b1);border-radius:var(--r12);padding:14px}
+.risk-label{font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:8px}
+.risk-pct{font-size:32px;font-weight:700;font-family:var(--mono);line-height:1;margin-bottom:8px}
+.risk-bar{height:6px;background:var(--bg5);border-radius:3px;overflow:hidden;margin-bottom:8px}
+.risk-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.4,0,.2,1),background .5s}
+.risk-factors-label{font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;font-family:var(--mono);margin-bottom:5px}
+.rf{display:flex;align-items:center;gap:6px;padding:4px 0;border-top:1px solid var(--b1);font-size:10px;font-family:var(--mono)}
+.rf-name{color:var(--t2);flex:1}
+.rf-val{color:var(--t1)}
+.rf-high::before{content:'▲ ';color:var(--red);font-size:8px}
+.rf-med::before{content:'◆ ';color:var(--amber);font-size:8px}
+.rf-low::before{content:'● ';color:var(--green);font-size:8px}
+
+/* ─── Charts ─── */
+.chart-wrap{position:relative;width:100%}
+
+/* ─── Feature Importance ─── */
+.fi-row{display:grid;grid-template-columns:130px 1fr 45px;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--b1);font-size:10px;font-family:var(--mono)}
+.fi-name{color:var(--t2)}
+.fi-bar-bg{height:5px;background:var(--bg5);border-radius:3px;overflow:hidden}
+.fi-bar-fill{height:100%;border-radius:3px;transition:width 1.5s}
+.fi-pct{color:var(--t1);text-align:right}
+
+/* ─── Serial Log ─── */
+.log-area{background:var(--bg);border-radius:var(--r8);padding:8px 10px;font-family:var(--mono);font-size:10px;color:var(--green);max-height:120px;overflow-y:auto;line-height:1.8}
+
+/* ─── Sidebar Sections ─── */
+.section-title{font-size:9px;font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin:14px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--b1);display:flex;align-items:center;justify-content:space-between}
+.section-title:first-child{margin-top:0}
+
+/* ─── Sliders ─── */
+.sl-row{margin-bottom:10px}
+.sl-label{font-size:10px;font-family:var(--mono);color:var(--t2);display:flex;justify-content:space-between;margin-bottom:4px}
+.sl-val{color:var(--t1);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.btn-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.btn{padding:6px 11px;border-radius:var(--r6);font-family:var(--mono);font-size:10px;cursor:pointer;border:1px solid var(--b2);background:var(--bg4);color:var(--t1);transition:all .2s}
+.btn:hover{background:var(--bg5);border-color:var(--b3)}
+.btn-flood{border-color:rgba(74,158,255,.4);color:#93c5fd}.btn-flood:hover{background:var(--bluebg)}
+.btn-slide{border-color:rgba(245,166,35,.4);color:#fcd34d}.btn-slide:hover{background:var(--amberbg)}
+.btn-both{border-color:rgba(255,77,109,.4);color:#fca5a5}.btn-both:hover{background:var(--redbg)}
+.btn-clear{border-color:rgba(34,214,122,.3);color:#86efac}.btn-clear:hover{background:var(--greenbg)}
+
+/* ─── Alert Log (rightbar) ─── */
+.alog-item{background:var(--bg3);border:1px solid var(--b1);border-radius:var(--r8);padding:10px;margin-bottom:8px;font-size:10px}
+.alog-ts{font-family:var(--mono);color:var(--t3);margin-bottom:3px}
+.alog-label{font-weight:600;margin-bottom:4px}
+.alog-cause{color:var(--t2);font-family:var(--mono);margin-top:2px;display:flex;gap:4px;align-items:flex-start}
+.alog-cause::before{content:'›';flex-shrink:0}
+.alog-empty{font-size:11px;color:var(--t3);font-family:var(--mono);text-align:center;padding:20px 0}
+
+/* ─── Serial Connect ─── */
+.conn-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+select,input[type=text]{background:var(--bg4);border:1px solid var(--b2);color:var(--t1);border-radius:var(--r6);padding:5px 8px;font-family:var(--mono);font-size:10px;outline:none}
+select:focus,input[type=text]:focus{border-color:var(--blue)}
+#connStatus{font-size:9px;font-family:var(--mono);color:var(--t3);margin-top:5px}
+
+/* ─── Scrollbar ─── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--b3);border-radius:2px}
+
+/* ─── Color badges ─── */
+.badge{display:inline-flex;padding:1px 7px;border-radius:4px;font-size:9px;font-family:var(--mono);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.badge-green{background:rgba(34,214,122,.15);color:#86efac}
+.badge-blue{background:rgba(74,158,255,.15);color:#93c5fd}
+.badge-amber{background:rgba(245,166,35,.15);color:#fcd34d}
+.badge-red{background:rgba(255,77,109,.15);color:#fca5a5}
+
+/* ─── Proba bars ─── */
+.prob-row{display:flex;align-items:center;gap:6px;padding:4px 0;font-size:10px;font-family:var(--mono)}
+.prob-label{width:110px;color:var(--t2);flex-shrink:0}
+.prob-bar-bg{flex:1;height:5px;background:var(--bg5);border-radius:3px;overflow:hidden}
+.prob-bar-fill{height:100%;border-radius:3px;transition:width .8s}
+.prob-val{width:36px;text-align:right;color:var(--t1)}
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+<!-- ── TOPBAR ── -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-mark">🌊</div>
+    <div>
+      <div class="logo-name">FloodSense AI</div>
+      <div class="logo-tag">Real-Time Hazard Prediction System</div>
+    </div>
+  </div>
+  <div class="top-center">
+    <div class="pill pill-live"><div class="pulse-dot"></div><span id="modeLabel">SIMULATING</span></div>
+    <div class="pill pill-model">RF + GBM Ensemble</div>
+    <div class="pill pill-acc">{{ meta.accuracy }}% Accuracy</div>
+  </div>
+  <div class="top-right">
+    <div id="clockEl">--:--:--</div>
+    <div id="packetCount" style="font-size:10px;font-family:var(--mono);color:var(--t3)">0 readings</div>
+  </div>
+</div>
+
+<!-- ── MAIN ── -->
+<div class="main">
+
+<!-- ════ LEFT SIDEBAR ════ -->
+<div class="sidebar">
+
+  <div class="section-title">Sensor Simulation</div>
+
+  <div class="sl-row">
+    <div class="sl-label">Rain Sensor A0 <span class="sl-val" id="v0">512</span></div>
+    <input type="range" min="0" max="1023" value="512" step="1" id="s0">
+  </div>
+  <div class="sl-row">
+    <div class="sl-label">Soil Moisture A1 <span class="sl-val" id="v1">512</span></div>
+    <input type="range" min="0" max="1023" value="512" step="1" id="s1">
+  </div>
+  <div class="sl-row">
+    <div class="sl-label">Water Dist (cm) <span class="sl-val" id="v2">50</span></div>
+    <input type="range" min="2" max="200" value="50" step="1" id="s2">
+  </div>
+  <div class="sl-row">
+    <div class="sl-label">Temperature °C <span class="sl-val" id="v3">25</span></div>
+    <input type="range" min="5" max="55" value="25" step="1" id="s3">
+  </div>
+  <div class="sl-row">
+    <div class="sl-label">Humidity % <span class="sl-val" id="v4">60</span></div>
+    <input type="range" min="0" max="100" value="60" step="1" id="s4">
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-flood" onclick="scenario('flood')">🌊 Flood</button>
+    <button class="btn btn-slide" onclick="scenario('slide')">⛰️ Landslide</button>
+    <button class="btn btn-both"  onclick="scenario('both')">🆘 Both</button>
+    <button class="btn btn-clear" onclick="scenario('clear')">↺ Reset</button>
+  </div>
+
+  <div class="section-title" style="margin-top:18px">Arduino Serial</div>
+  <div class="conn-row">
+    <input type="text" id="portInput" placeholder="COM3 or /dev/ttyUSB0" style="flex:1;min-width:0">
+    <select id="baudSel"><option value="9600">9600</option><option value="115200">115200</option></select>
+  </div>
+  <div class="btn-row" style="margin-top:6px">
+    <button class="btn" id="btnConnect" onclick="connectSerial()">⚡ Connect</button>
+    <button class="btn" id="btnDisc" onclick="disconnectSerial()" style="display:none">✕ Disconnect</button>
+  </div>
+  <div id="connStatus">Not connected — simulator active</div>
+
+  <div class="section-title" style="margin-top:18px">ML Feature Importance</div>
+  <div id="fiRows"></div>
+
+  <div class="section-title" style="margin-top:18px">Model Info</div>
+  <div style="font-size:10px;font-family:var(--mono);color:var(--t2);line-height:2">
+    <div>Model: RF (200 trees) + GBM (150)</div>
+    <div>Voting: Soft (weighted 2:1)</div>
+    <div>Train size: {{ meta.n_train }} samples</div>
+    <div>Test size: {{ meta.n_test }} samples</div>
+    <div>CV (5-fold): {{ meta.cv_mean }}% ± {{ meta.cv_std }}%</div>
+    <div>Classes: Safe / Flood / Landslide / Both</div>
+  </div>
+
+</div>
+
+<!-- ════ CENTER ════ -->
+<div class="center">
+
+  <!-- Sudden Rise Banner -->
+  <div id="suddenBanner">
+    <span style="font-size:16px">⚡</span>
+    <span>SUDDEN WATER RISE — Water level rising at dangerous velocity. Immediate threat!</span>
+  </div>
+
+  <!-- Alert Banner -->
+  <div id="alertBanner">
+    <div class="alert-icon" id="alertIcon">⚠️</div>
+    <div style="flex:1">
+      <div class="alert-badge" id="alertBadge">—</div>
+      <div class="alert-title" id="alertTitle">—</div>
+      <div class="alert-causes" id="alertCauses"></div>
+      <div class="alert-actions-title" id="actionsTitle" style="display:none">Recommended Actions</div>
+      <div id="alertActions"></div>
+    </div>
+  </div>
+
+  <!-- Sensor Cards -->
+  <div class="sensor-grid">
+    <div class="card">
+      <div class="card-title"><span>🌧 Rain Sensor (A0)</span><div class="sdot sdot-d" id="rainDot"></div></div>
+      <div class="card-val" id="rainVal">—<span class="card-unit">/ 1023</span></div>
+      <div class="card-sub" id="rainStatus">Waiting…</div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>🌱 Soil Moisture (A1)</span><div class="sdot sdot-d" id="soilDot"></div></div>
+      <div class="card-val" id="soilVal">—<span class="card-unit">/ 1023</span></div>
+      <div class="card-sub" id="soilStatus">Waiting…</div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>📡 Water Distance (HC-SR04)</span><div class="sdot sdot-d" id="distDot"></div></div>
+      <div class="card-val" id="distVal">—<span class="card-unit">cm</span></div>
+      <div class="card-sub" id="distStatus">Waiting…</div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>🌡 Temp / Humidity (DHT11)</span><div class="sdot sdot-g"></div></div>
+      <div style="display:flex;gap:16px;align-items:baseline">
+        <div class="card-val" id="tempVal">—<span class="card-unit">°C</span></div>
+        <div class="card-val" style="font-size:20px" id="humVal">—<span class="card-unit">%</span></div>
+      </div>
+      <div class="card-sub" id="envStatus">Waiting…</div>
+    </div>
+  </div>
+
+  <!-- Risk Meters -->
+  <div class="risk-section">
+    <div class="risk-card">
+      <div class="risk-label">🌊 Flood Risk Probability</div>
+      <div class="risk-pct" id="floodPct" style="color:var(--blue)">0%</div>
+      <div class="risk-bar"><div class="risk-fill" id="floodBar" style="width:0%;background:var(--blue)"></div></div>
+      <div class="risk-factors-label">Contributing Factors</div>
+      <div id="floodFactors"></div>
+    </div>
+    <div class="risk-card">
+      <div class="risk-label">⛰️ Landslide Risk Probability</div>
+      <div class="risk-pct" id="slidePct" style="color:var(--amber)">0%</div>
+      <div class="risk-bar"><div class="risk-fill" id="slideBar" style="width:0%;background:var(--amber)"></div></div>
+      <div class="risk-factors-label">Contributing Factors</div>
+      <div id="slideFactors"></div>
+    </div>
+  </div>
+
+  <!-- Class Probabilities -->
+  <div class="card">
+    <div class="card-title">ML Class Probabilities (live inference)</div>
+    <div>
+      <div class="prob-row"><div class="prob-label">✅ Safe</div><div class="prob-bar-bg"><div class="prob-bar-fill" id="pb0" style="background:var(--green)"></div></div><div class="prob-val" id="pv0">—</div></div>
+      <div class="prob-row"><div class="prob-label">🌊 Flood</div><div class="prob-bar-bg"><div class="prob-bar-fill" id="pb1" style="background:var(--blue)"></div></div><div class="prob-val" id="pv1">—</div></div>
+      <div class="prob-row"><div class="prob-label">⛰️ Landslide</div><div class="prob-bar-bg"><div class="prob-bar-fill" id="pb2" style="background:var(--amber)"></div></div><div class="prob-val" id="pv2">—</div></div>
+      <div class="prob-row"><div class="prob-label">🆘 Both</div><div class="prob-bar-bg"><div class="prob-bar-fill" id="pb3" style="background:var(--red)"></div></div><div class="prob-val" id="pv3">—</div></div>
+    </div>
+  </div>
+
+  <!-- History Chart -->
+  <div class="card">
+    <div class="card-title">
+      Risk History — Last 60 Readings
+      <span style="display:flex;gap:12px;font-size:9px">
+        <span style="color:var(--blue)">■ Flood %</span>
+        <span style="color:var(--amber)">■ Landslide %</span>
+        <span style="color:var(--red)">■ Both %</span>
+      </span>
+    </div>
+    <div class="chart-wrap" style="height:140px">
+      <canvas id="riskChart" role="img" aria-label="Risk history line chart showing flood, landslide, and combined risk probabilities over last 60 readings">Live risk history chart</canvas>
+    </div>
+  </div>
+
+  <!-- Sensor History Chart -->
+  <div class="card">
+    <div class="card-title">
+      Sensor Readings History
+      <span style="display:flex;gap:12px;font-size:9px">
+        <span style="color:var(--cyan)">■ Rain</span>
+        <span style="color:var(--green)">■ Soil</span>
+        <span style="color:var(--purple)">■ Dist×4</span>
+      </span>
+    </div>
+    <div class="chart-wrap" style="height:120px">
+      <canvas id="sensorChart" role="img" aria-label="Sensor readings history chart">Sensor history chart</canvas>
+    </div>
+  </div>
+
+  <!-- Serial Log -->
+  <div class="card">
+    <div class="card-title">Serial Data Log <span id="logCount" style="color:var(--t3)">0 packets</span></div>
+    <div class="log-area" id="logArea">Waiting for Arduino data…</div>
+  </div>
+
+</div>
+
+<!-- ════ RIGHT SIDEBAR ════ -->
+<div class="rightbar">
+
+  <div class="section-title" style="margin-top:0">Live Reading</div>
+  <div class="card" style="font-family:var(--mono);font-size:10px;line-height:2.2">
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Timestamp</span><span id="liveTs">—</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Rise Velocity</span><span id="liveRv">—</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Prediction</span><span id="livePred">—</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Sudden Rise</span><span id="liveSud">—</span></div>
+  </div>
+
+  <div class="section-title">Alert History</div>
+  <div id="alertLogArea"><div class="alog-empty">No alerts yet</div></div>
+
+</div>
+
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<script>
+// ── Clock ──────────────────────────────────────────────
+function clock(){
+  const n=new Date();
+  document.getElementById('clockEl').textContent=n.toLocaleTimeString('en-IN',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(clock,1000);clock();
+
+// ── Chart Setup ────────────────────────────────────────
+const MAXPTS=60;
+const riskCtx=document.getElementById('riskChart').getContext('2d');
+const riskChart=new Chart(riskCtx,{
+  type:'line',
+  data:{
+    labels:Array(MAXPTS).fill(''),
+    datasets:[
+      {label:'Flood',   data:Array(MAXPTS).fill(0),borderColor:'#4a9eff',backgroundColor:'rgba(74,158,255,.08)',tension:.4,pointRadius:0,fill:true,borderWidth:1.5},
+      {label:'Landslide',data:Array(MAXPTS).fill(0),borderColor:'#f5a623',backgroundColor:'rgba(245,166,35,.07)',tension:.4,pointRadius:0,fill:true,borderWidth:1.5},
+      {label:'Both',    data:Array(MAXPTS).fill(0),borderColor:'#ff4d6d',backgroundColor:'rgba(255,77,109,.06)',tension:.4,pointRadius:0,fill:true,borderWidth:1.5}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{display:false},
+      y:{min:0,max:100,ticks:{color:'#4d6a8a',font:{size:9},stepSize:25},grid:{color:'rgba(255,255,255,.04)'},border:{display:false}}
+    },
+    animation:{duration:0}
+  }
+});
+
+const sCtx=document.getElementById('sensorChart').getContext('2d');
+const sensorChart=new Chart(sCtx,{
+  type:'line',
+  data:{
+    labels:Array(MAXPTS).fill(''),
+    datasets:[
+      {label:'Rain',data:Array(MAXPTS).fill(0),borderColor:'#22d3ee',tension:.4,pointRadius:0,fill:false,borderWidth:1.5},
+      {label:'Soil',data:Array(MAXPTS).fill(0),borderColor:'#22d67a',tension:.4,pointRadius:0,fill:false,borderWidth:1.5},
+      {label:'Dist×4',data:Array(MAXPTS).fill(0),borderColor:'#a78bfa',tension:.4,pointRadius:0,fill:false,borderWidth:1.5}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{display:false},
+      y:{min:0,max:1023,ticks:{color:'#4d6a8a',font:{size:9},stepSize:256},grid:{color:'rgba(255,255,255,.04)'},border:{display:false}}
+    },
+    animation:{duration:0}
+  }
+});
+
+// ── Feature Importance ─────────────────────────────────
+const FI_COLORS={'rain_raw':'#4a9eff','soil_raw':'#22d67a','water_dist_cm':'#a78bfa','temperature_c':'#f5a623','humidity_pct':'#22d3ee','water_rise_velocity':'#ff4d6d'};
+const FI_LABELS={'rain_raw':'Rain Intensity','soil_raw':'Soil Saturation','water_dist_cm':'Water Level','temperature_c':'Temperature','humidity_pct':'Humidity','water_rise_velocity':'Rise Velocity'};
+const fiMeta={{ meta.feature_importance|tojson }};
+const fiContainer=document.getElementById('fiRows');
+Object.entries(fiMeta).sort((a,b)=>b[1]-a[1]).forEach(([k,v])=>{
+  const pct=Math.round(v*100);
+  fiContainer.innerHTML+=`<div class="fi-row">
+    <div class="fi-name">${FI_LABELS[k]||k}</div>
+    <div class="fi-bar-bg"><div class="fi-bar-fill" style="width:${pct}%;background:${FI_COLORS[k]||'#4a9eff'}"></div></div>
+    <div class="fi-pct">${pct}%</div>
+  </div>`;
+});
+
+// ── Alert Log ──────────────────────────────────────────
+const alertLogArea=document.getElementById('alertLogArea');
+const alertLogItems=[];
+function addAlertLog(d){
+  if(d.label===0&&!d.sudden) return;
+  const colorMap={'Flood':'blue','Landslide':'amber','Flood + Landslide':'red'};
+  const col=colorMap[d.label_name]||'green';
+  const el=document.createElement('div');
+  el.className='alog-item';
+  el.innerHTML=`<div class="alog-ts">${d.ts}</div>
+    <div class="alog-label"><span class="badge badge-${col}">${d.label_name}${d.sudden?' ⚡':''}</span></div>
+    ${(d.causes||[]).slice(0,2).map(c=>`<div class="alog-cause">${c}</div>`).join('')}`;
+  alertLogArea.insertBefore(el,alertLogArea.firstChild);
+  if(alertLogArea.children.length>20) alertLogArea.removeChild(alertLogArea.lastChild);
+  const emp=alertLogArea.querySelector('.alog-empty');
+  if(emp) emp.remove();
+}
+
+// ── Risk Factors ───────────────────────────────────────
+function buildFactors(rain,soil,dist,temp,hum,rv){
+  const ff=[],sf=[];
+  const lvl=(v,hi,me)=>v>=hi?'high':v>=me?'med':'low';
+
+  const rLvl=rain<200?'high':rain<400?'med':'low';
+  ff.push({n:'Rainfall',lv:rLvl,v:`${rain}`});
+  sf.push({n:'Rainfall',lv:rLvl,v:`${rain}`});
+
+  if(dist>0){
+    const dLvl=dist<10?'high':dist<20?'med':'low';
+    ff.push({n:'Water Level',lv:dLvl,v:`${dist.toFixed(1)}cm`});
+  }
+  if(rv>0){
+    const rvLvl=rv>2?'high':rv>0.5?'med':'low';
+    ff.push({n:'Rise Velocity',lv:rvLvl,v:`${rv.toFixed(2)}cm/s`});
+  }
+  const hLvl=hum>90?'high':hum>78?'med':'low';
+  ff.push({n:'Humidity',lv:hLvl,v:`${hum.toFixed(0)}%`});
+  sf.push({n:'Humidity',lv:hLvl,v:`${hum.toFixed(0)}%`});
+
+  const sLvl=soil<150?'high':soil<350?'med':'low';
+  sf.push({n:'Soil Saturation',lv:sLvl,v:`${soil}`});
+
+  const tLvl=temp>42?'high':temp>35?'med':'low';
+  sf.push({n:'Temperature',lv:tLvl,v:`${temp.toFixed(1)}°C`});
+  if(soil<350&&rain<400) sf.push({n:'Rain+Soil Combo',lv:'high',v:'Amplified'});
+
+  return{ff,sf};
+}
+
+function renderFactors(elId,factors){
+  document.getElementById(elId).innerHTML=factors.map(f=>
+    `<div class="rf rf-${f.lv}"><span class="rf-name">${f.n}</span><span class="rf-val">${f.v}</span></div>`
+  ).join('');
+}
+
+// ── SSE & Dashboard Update ─────────────────────────────
+let packets=0;
+const logArea=document.getElementById('logArea');
+
+function update(d){
+  packets++;
+  document.getElementById('packetCount').textContent=`${packets} readings`;
+
+  // Sensor cards
+  document.getElementById('rainVal').innerHTML=`${d.rain}<span class="card-unit">/ 1023</span>`;
+  document.getElementById('rainStatus').textContent=d.rain<200?'⚡ Extreme Rain':d.rain<400?'🌧 Heavy Rain':d.rain<600?'🌦 Light Rain':'☀️ Dry';
+  const rd=document.getElementById('rainDot');
+  rd.className='sdot '+(d.rain<400?'sdot-r':d.rain<600?'sdot-a':'sdot-g');
+
+  document.getElementById('soilVal').innerHTML=`${d.soil}<span class="card-unit">/ 1023</span>`;
+  document.getElementById('soilStatus').textContent=d.soil<150?'💧 Critically Saturated':d.soil<350?'🟡 Wet / Saturated':d.soil<600?'🟢 Moist':'✅ Dry';
+  const sd=document.getElementById('soilDot');
+  sd.className='sdot '+(d.soil<350?'sdot-r':d.soil<600?'sdot-a':'sdot-g');
+
+  if(d.dist>0){
+    document.getElementById('distVal').innerHTML=`${d.dist.toFixed(1)}<span class="card-unit">cm</span>`;
+    document.getElementById('distStatus').textContent=d.dist<10?'🔴 Critical — Water Very Close':d.dist<20?'🟡 Elevated Water Level':d.dist<50?'🟢 Normal':'✅ Safe';
+    const dd=document.getElementById('distDot');
+    dd.className='sdot '+(d.dist<15?'sdot-r':d.dist<30?'sdot-a':'sdot-g');
+  }
+
+  document.getElementById('tempVal').innerHTML=`${d.temp.toFixed(1)}<span class="card-unit">°C</span>`;
+  document.getElementById('humVal').innerHTML=`${d.hum.toFixed(0)}<span class="card-unit">%</span>`;
+  document.getElementById('envStatus').textContent=`Feels ${d.temp>40?'extreme':d.temp>35?'hot':d.temp>25?'warm':'cool'} | Humidity ${d.hum>85?'critical':d.hum>70?'high':'normal'}`;
+
+  // Risk %
+  const fp=d.flood_pct||0, sp=d.slide_pct||0, bp=d.both_pct||0;
+  document.getElementById('floodPct').textContent=`${fp.toFixed(1)}%`;
+  const fb=document.getElementById('floodBar');
+  fb.style.width=fp+'%';
+  fb.style.background=fp>70?'#ff4d6d':fp>40?'#f5a623':'#4a9eff';
+
+  document.getElementById('slidePct').textContent=`${sp.toFixed(1)}%`;
+  const sb=document.getElementById('slideBar');
+  sb.style.width=sp+'%';
+  sb.style.background=sp>70?'#ff4d6d':sp>40?'#f5a623':'#f5a623';
+
+  // Proba bars
+  if(d.proba&&d.proba.length===4){
+    [0,1,2,3].forEach(i=>{
+      const pct=d.proba[i];
+      document.getElementById(`pb${i}`).style.width=pct+'%';
+      document.getElementById(`pv${i}`).textContent=pct.toFixed(1)+'%';
+    });
+  }
+
+  // Risk factors
+  const{ff,sf}=buildFactors(d.rain,d.soil,d.dist,d.temp,d.hum,d.rise_v||0);
+  renderFactors('floodFactors',ff);
+  renderFactors('slideFactors',sf);
+
+  // Charts
+  riskChart.data.datasets[0].data.push(fp);riskChart.data.datasets[0].data.shift();
+  riskChart.data.datasets[1].data.push(sp);riskChart.data.datasets[1].data.shift();
+  riskChart.data.datasets[2].data.push(bp);riskChart.data.datasets[2].data.shift();
+  riskChart.update('none');
+
+  sensorChart.data.datasets[0].data.push(d.rain);sensorChart.data.datasets[0].data.shift();
+  sensorChart.data.datasets[1].data.push(d.soil);sensorChart.data.datasets[1].data.shift();
+  sensorChart.data.datasets[2].data.push(Math.min(1023,d.dist*4));sensorChart.data.datasets[2].data.shift();
+  sensorChart.update('none');
+
+  // Alert banner
+  const banner=document.getElementById('alertBanner');
+  if(d.label!==0||d.sudden){
+    banner.className='show '+(d.label===1?'flood':d.label===2?'landslide':d.label===3?'both':'safe');
+    document.getElementById('alertIcon').textContent=d.sudden?'⚡':d.label===1?'🌊':d.label===2?'⛰️':d.label===3?'🆘':'⚠️';
+    const badge=document.getElementById('alertBadge');
+    const bCol=d.label===1?'#93c5fd':d.label===2?'#fcd34d':'#fca5a5';
+    const bBg=d.label===1?'rgba(74,158,255,.2)':d.label===2?'rgba(245,166,35,.2)':'rgba(255,77,109,.2)';
+    badge.style.background=bBg;badge.style.color=bCol;
+    const badgeText=d.sudden?'⚡ CRITICAL — SUDDEN RISE':d.label===1?'FLOOD ALERT':d.label===2?'LANDSLIDE ALERT':'FLOOD + LANDSLIDE — CRITICAL';
+    badge.textContent=badgeText;
+    document.getElementById('alertTitle').textContent=d.label_name+(d.sudden?' — Sudden Water Rise Detected!':'');
+    document.getElementById('alertCauses').innerHTML=(d.causes||[]).map(c=>`<div class="alert-cause">${c}</div>`).join('');
+    document.getElementById('actionsTitle').style.display='';
+    document.getElementById('alertActions').innerHTML=(d.actions||[]).map(a=>`<div class="alert-action">${a}</div>`).join('');
+    addAlertLog(d);
+  } else {
+    banner.className='';
+  }
+
+  // Sudden rise
+  document.getElementById('suddenBanner').className=d.sudden?'show':'';
+
+  // Live reading
+  document.getElementById('liveTs').textContent=d.ts||'—';
+  document.getElementById('liveRv').textContent=d.rise_v!=null?`${d.rise_v.toFixed(3)} cm/s`:'—';
+  document.getElementById('livePred').textContent=d.label_name||'—';
+  document.getElementById('liveSud').textContent=d.sudden?'⚡ YES':'No';
+
+  // Serial log
+  const ts=new Date().toLocaleTimeString('en-IN',{hour12:false});
+  const line=`[${ts}] ${JSON.stringify({r:d.rain,s:d.soil,d:d.dist,t:d.temp,h:d.hum,pred:d.label_name})}`;
+  logArea.textContent=(logArea.textContent==='Waiting for Arduino data…'?'':logArea.textContent+'\n')+line;
+  if(logArea.textContent.length>3000) logArea.textContent=logArea.textContent.slice(-2500);
+  logArea.scrollTop=logArea.scrollHeight;
+  document.getElementById('logCount').textContent=`${packets} packets`;
+}
+
+// ── SSE ─────────────────────────────────────────────────
+const es=new EventSource('/stream');
+es.onmessage=e=>{try{update(JSON.parse(e.data));}catch(_){}};
+es.onerror=()=>console.warn('SSE reconnecting…');
+
+// ── Sliders ─────────────────────────────────────────────
+const sliderIds=['s0','s1','s2','s3','s4'];
+const valIds=['v0','v1','v2','v3','v4'];
+const simKeys=['rain','soil','dist','temp','hum'];
+sliderIds.forEach((id,i)=>{
+  document.getElementById(id).addEventListener('input',function(){
+    document.getElementById(valIds[i]).textContent=this.value;
+    const body={};body[simKeys[i]]=parseFloat(this.value);
+    fetch('/api/sim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  });
+});
+
+function setSliders(rain,soil,dist,temp,hum){
+  const vals=[rain,soil,dist,temp,hum];
+  sliderIds.forEach((id,i)=>{
+    document.getElementById(id).value=vals[i];
+    document.getElementById(valIds[i]).textContent=vals[i];
+  });
+  fetch('/api/sim',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({rain,soil,dist,temp,hum})});
+}
+
+function scenario(type){
+  if(type==='flood') setSliders(150,520,6,27,92);
+  else if(type==='slide') setSliders(230,110,70,40,95);
+  else if(type==='both') setSliders(80,90,5,42,98);
+  else setSliders(512,512,50,25,60);
+}
+
+// ── Serial Connect ───────────────────────────────────────
+function connectSerial(){
+  const port=document.getElementById('portInput').value||'COM3';
+  const baud=document.getElementById('baudSel').value;
+  fetch('/api/serial/connect',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({port,baud})})
+    .then(r=>r.json()).then(d=>{
+      if(d.ok){
+        document.getElementById('btnConnect').style.display='none';
+        document.getElementById('btnDisc').style.display='';
+        document.getElementById('connStatus').textContent=`Connected: ${port} @ ${baud} baud`;
+        document.getElementById('modeLabel').textContent='LIVE';
+      }
+    });
+}
+function disconnectSerial(){
+  fetch('/api/serial/disconnect',{method:'POST'}).then(()=>{
+    document.getElementById('btnConnect').style.display='';
+    document.getElementById('btnDisc').style.display='none';
+    document.getElementById('connStatus').textContent='Disconnected — simulator active';
+    document.getElementById('modeLabel').textContent='SIMULATING';
+  });
+}
+</script>
+</body>
+</html>

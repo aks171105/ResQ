@@ -1,0 +1,55 @@
+{
+  "accuracy": 100.0,
+  "cv_mean": 100.0,
+  "cv_std": 0.0,
+  "features": [
+    "rain_raw",
+    "soil_raw",
+    "water_dist_cm",
+    "temperature_c",
+    "humidity_pct",
+    "water_rise_velocity"
+  ],
+  "labels": {
+    "0": "Safe",
+    "1": "Flood",
+    "2": "Landslide",
+    "3": "Flood + Landslide"
+  },
+  "n_train": 4000,
+  "n_test": 1000,
+  "feature_importance": {
+    "rain_raw": 0.1885,
+    "soil_raw": 0.2891,
+    "water_dist_cm": 0.2129,
+    "temperature_c": 0.0598,
+    "humidity_pct": 0.1006,
+    "water_rise_velocity": 0.149
+  },
+  "confusion_matrix": [
+    [
+      250,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      250,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      250,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      250
+    ]
+  ]
+}
